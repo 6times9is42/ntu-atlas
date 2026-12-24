@@ -121,13 +121,17 @@ nav.scrolled {
 html[data-theme="dark"] .icon-sun { opacity: 0; transform: rotate(60deg) scale(.6); }
 html[data-theme="dark"] .icon-moon { opacity: 1; transform: none; }
 
-::view-transition-old(root), ::view-transition-new(root) { animation-duration: .35s; animation-timing-function: ease; }
+/* Theme change: colours ease across for a moment, and the page stays usable */
+html.theme-fade, html.theme-fade *, html.theme-fade *::before, html.theme-fade *::after {
+  transition: background-color .2s ease, color .2s ease, border-color .2s ease, fill .2s ease, stroke .2s ease, opacity .2s ease !important;
+}
 
 /* ——— SEARCH ——— */
 .search-wrap { position: relative; }
 .search-icon {
   position: absolute; left: 20px; top: 50%; transform: translateY(-50%);
   color: var(--ink-3); pointer-events: none;
+  z-index: 1; /* the input's backdrop blur would otherwise paint over it */
 }
 .search-icon svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 .search-input {
@@ -168,6 +172,8 @@ html[data-theme="dark"] .icon-moon { opacity: 1; transform: none; }
   transition: background-color .12s ease;
 }
 .search-result-item:hover, .search-result-item:focus-visible { background: var(--surface-2); }
+/* the one Enter opens */
+.search-input:focus ~ .search-results .search-result-item:first-child { background: var(--surface-2); }
 .search-result-name { font-weight: 600; }
 .search-empty { padding: 11px 14px; color: var(--ink-2); }
 .search-result-cat { font-size: 13.5px; color: var(--ink-3); white-space: nowrap; }
@@ -324,12 +330,14 @@ footer { position: relative; margin-top: clamp(140px, 16vw, 220px); background: 
 #legalModal[hidden] { display: none; }
 @starting-style { #legalModal { opacity: 0; } }
 .modal-panel {
-  position: relative; width: 100%; max-width: 540px; max-height: 85vh; overflow-y: auto;
+  position: relative; width: 100%; max-width: 540px; max-height: 85vh; overflow-y: auto; overscroll-behavior: contain;
   padding: 36px; border-radius: var(--r-lg);
   background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow-lg);
   transition: transform .3s var(--ease-out), opacity .25s ease;
 }
 @starting-style { .modal-panel { opacity: 0; transform: translateY(8px) scale(.97); } }
+#legalModal.is-closing { opacity: 0; pointer-events: none; transition-duration: .18s; }
+#legalModal.is-closing .modal-panel { opacity: 0; transform: translateY(8px) scale(.97); transition-duration: .18s; }
 .modal-close {
   position: absolute; top: 16px; right: 16px; width: 36px; height: 36px; border-radius: 999px;
   display: grid; place-items: center; color: var(--ink-2);
@@ -368,21 +376,21 @@ footer { position: relative; margin-top: clamp(140px, 16vw, 220px); background: 
   font-variation-settings: 'wdth' 76; letter-spacing: -.048em;
 }
 .hero-title .line { display: block; overflow: hidden; padding-bottom: .08em; margin-bottom: -.08em; }
-.hero-title .line > span { display: block; animation: lineUp 1.2s var(--ease-out) both calc(var(--intro, 0s) + .1s); }
+.hero-title .line > span { display: block; animation: lineUp 1.2s var(--ease-out) both 0s; }
 .hero-title .line + .line > span { animation-delay: .2s; }
 @keyframes lineUp { from { transform: translateY(108%) rotate(2deg); } }
 .hero-row {
   display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 520px);
   gap: 28px 56px; align-items: end; margin-top: clamp(32px, 6vh, 64px);
 }
-.hero-desc { max-width: 31em; font-size: clamp(16px, 1.3vw, 18px); line-height: 1.6; color: var(--ink-2); animation: fadeUp 1s var(--ease-out) both calc(var(--intro, 0s) + .5s); }
-.search-section { animation: fadeUp 1s var(--ease-out) both calc(var(--intro, 0s) + .6s); }
+.hero-desc { max-width: 31em; font-size: clamp(16px, 1.3vw, 18px); line-height: 1.6; color: var(--ink-2); animation: fadeUp .6s var(--ease-out) both .15s; }
+.search-section { animation: fadeUp .4s var(--ease-out) both ; }
 @keyframes fadeUp { from { opacity: 0; transform: translateY(14px); } }
 .search-input {
   background: color-mix(in srgb, var(--surface) 82%, transparent);
   -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
 }
-.hero-meta { width: 100%; max-width: var(--max); margin: 0 auto; padding: 0 var(--gutter); animation: fadeUp 1s var(--ease-out) both calc(var(--intro, 0s) + .8s); }
+.hero-meta { width: 100%; max-width: var(--max); margin: 0 auto; padding: 0 var(--gutter); animation: fadeUp .6s var(--ease-out) both .2s; }
 .hero-meta-inner {
   display: flex; justify-content: space-between; align-items: center; gap: 16px;
   padding: 18px 0 24px; border-top: 1px solid var(--line);
@@ -409,14 +417,14 @@ footer { position: relative; margin-top: clamp(140px, 16vw, 220px); background: 
   color: transparent; -webkit-text-stroke: 1.5px var(--ink);
   background: linear-gradient(var(--ink), var(--ink)) no-repeat 0 100% / 100% 0%;
   -webkit-background-clip: text; background-clip: text;
-  animation: lineUp 1.2s var(--ease-out) both calc(var(--intro, 0s) + .1s), inkFill 1.5s var(--ease-move) forwards calc(var(--intro, 0s) + 1s);
+  animation: lineUp 1.2s var(--ease-out) both 0s, inkFill .9s var(--ease-move) forwards .5s;
 }
 @keyframes inkFill { to { background-size: 100% 100%; } }
 .hero-lede { max-width: 34em; }
 .hero-tagline {
   font-size: clamp(26px, 2.8vw, 40px); line-height: 1.05; font-weight: 600;
   font-variation-settings: 'wdth' 84; letter-spacing: -.025em; margin-bottom: 14px;
-  animation: fadeUp 1s var(--ease-out) both calc(var(--intro, 0s) + .45s);
+  animation: fadeUp .6s var(--ease-out) both .1s;
 }
 
 /* ——— EVENTS ——— */
@@ -552,11 +560,6 @@ a.event-venue:hover { color: var(--ink); text-decoration-color: currentColor; }
 html.js .title-char { transform: translateY(115%); transition: transform .95s var(--ease-out); transition-delay: calc(var(--c) * 24ms); }
 html.js .is-in .title-char, html.js .section-title.is-in .title-char { transform: none; }
 
-/* Theme change pours out from the toggle */
-::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
-::view-transition-new(root) { animation: themePour .75s var(--ease-move); }
-@keyframes themePour { from { clip-path: circle(0 at var(--tx, 100%) var(--ty, 0%)); } to { clip-path: circle(150vmax at var(--tx, 100%) var(--ty, 0%)); } }
-
 /* Nav marker that stretches between sections */
 .nav-links { position: relative; }
 .nav-ink {
@@ -674,21 +677,6 @@ html.js .fresh-section.is-pinned .fresh-pin {
 }
 html.js .fresh-section.is-pinned .fresh-banner { overflow: visible; width: max-content; will-change: transform; }
 
-/* ——— CURSOR ——— */
-.cursor {
-  position: fixed; left: 0; top: 0; z-index: 400; pointer-events: none;
-  width: 34px; height: 34px; margin: -17px 0 0 -17px; border-radius: 999px;
-  border: 1px solid color-mix(in srgb, var(--ink) 40%, transparent);
-  opacity: 0; transition: opacity .3s ease, width .35s var(--ease-out), height .35s var(--ease-out), margin .35s var(--ease-out), background-color .35s ease, border-color .35s ease;
-}
-.cursor.is-on { opacity: 1; }
-.cursor.is-link {
-  width: 64px; height: 64px; margin: -32px 0 0 -32px;
-  background: color-mix(in srgb, var(--needle) 12%, transparent); border-color: color-mix(in srgb, var(--needle) 50%, transparent);
-}
-.cursor.is-text { width: 4px; height: 30px; margin: -15px 0 0 -2px; border-radius: 2px; background: var(--needle); border-color: transparent; }
-
-
 /* ——— RESPONSIVE ——— */
 @media (max-width: 1080px) {
   .tools-row { grid-template-columns: repeat(2, 1fr); }
@@ -724,7 +712,6 @@ html.js .fresh-section.is-pinned .fresh-banner { overflow: visible; width: max-c
   .modal-panel { padding: 28px 24px; }
 }
 @media (hover: none), (pointer: coarse) {
-  .cursor { display: none; }
   .top-pick-card:hover { color: inherit; }
   .fill:hover::before { clip-path: circle(0% at var(--fx, 50%) var(--fy, 50%)); }
   .top-pick-card:hover .top-pick-name { transform: none; }
@@ -757,48 +744,11 @@ html.js .fresh-section.is-pinned .fresh-banner { overflow: visible; width: max-c
 .ct-pin { fill: var(--surface); stroke: var(--ink-3); stroke-width: 1; }
 .compass-top:hover .ct-needle { transform: rotate(0deg) !important; }
 
-/* Over the map, the cursor becomes a bearing bezel whose needle follows your heading */
-.cursor-needle { position: absolute; left: 50%; top: 50%; width: 18px; height: 18px; margin: -9px 0 0 -9px; opacity: 0; transition: opacity .3s ease, transform .4s var(--ease-out); }
-.cursor-needle .m-n { fill: var(--needle); }
-.cursor-needle .m-s { fill: var(--steel); }
-.cursor::before {
-  content: ''; position: absolute; inset: 3px; border-radius: inherit; opacity: 0;
-  background: repeating-conic-gradient(from -1deg, color-mix(in srgb, var(--ink) 45%, transparent) 0 2deg, transparent 2deg 30deg);
-  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 6px), #000 calc(100% - 5px));
-  mask: radial-gradient(farthest-side, transparent calc(100% - 6px), #000 calc(100% - 5px));
-  transition: opacity .3s ease;
-}
-.cursor.is-map { width: 80px; height: 80px; margin: -40px 0 0 -40px; border-color: color-mix(in srgb, var(--ink) 22%, transparent); }
-.cursor.is-map::before, .cursor.is-map .cursor-needle { opacity: 1; }
-
 /* The nav needle finds north once on load */
-.nav-logo .nav-logo-mark { animation: findNorth 1.8s var(--ease-needle) both calc(var(--intro, 0s) + .3s); }
+.nav-logo .nav-logo-mark { animation: findNorth 1.8s var(--ease-needle) both .1s; }
 @keyframes findNorth { 0% { rotate: -210deg; } 55% { rotate: 18deg; } 80% { rotate: -6deg; } 100% { rotate: 0deg; } }
 
 /* ——— LIQUID MOTION ——— */
-
-/* Smooth scrolling (Lenis) */
-html.lenis, html.lenis body { height: auto; }
-.lenis.lenis-smooth { scroll-behavior: auto !important; }
-.lenis.lenis-stopped { overflow: hidden; }
-
-/* Intro: the needle finds north, then the curtain lifts with a liquid edge (once per visit) */
-.intro { display: none; }
-html.has-intro { --intro: 1.25s; }
-html.has-intro .intro {
-  position: fixed; inset: 0; z-index: 500; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px;
-  background: var(--ink); color: var(--bg); pointer-events: none;
-  animation: introLift 1.1s var(--ease-move) .75s forwards;
-}
-.intro svg { width: 64px; height: 64px; animation: findNorth 1.1s var(--ease-needle) both; }
-.intro svg .m-n { fill: var(--needle); }
-.intro svg .m-s { fill: color-mix(in srgb, var(--bg) 55%, transparent); }
-.intro span { font-size: 20px; font-weight: 600; letter-spacing: -.01em; animation: fadeUp .6s var(--ease-out) both .15s; }
-@keyframes introLift {
-  0% { transform: translateY(0); border-radius: 0 0 50% 50% / 0 0 0 0; }
-  45% { border-radius: 0 0 50% 50% / 0 0 22vh 22vh; }
-  100% { transform: translateY(-118%); border-radius: 0 0 50% 50% / 0 0 34vh 34vh; visibility: hidden; }
-}
 
 /* Letters roll up to a fresh copy on hover */
 .roll { display: inline-flex; overflow: hidden; height: 1.3em; line-height: 1.3; vertical-align: bottom; }
@@ -886,6 +836,20 @@ a:hover > .roll > span, button:hover > .roll > span { transform: translateY(-1.3
   .theme-toggle { width: 44px; height: 44px; }
   .footer-legal-link, .event-btn, .event-src, .next-up, .hero-scroll { min-height: 44px; display: inline-flex; align-items: center; }
 }
+
+/* ——— PRESS ———
+   Every control answers on pointer-down. Kept after the hover rules so a press always wins. */
+a, button { -webkit-tap-highlight-color: transparent; }
+.top-pick-card { transition: color .5s var(--ease-out), background-color .2s ease, transform .2s var(--ease-out); }
+.cat-tab, .club-tab, .events-tab, .tide-day, .footer-legal-link { transition: color .2s ease, background-color .2s ease, transform .2s var(--ease-out); }
+.nav-links a, .search-result-item, .events-more, .club-social-link { transition: color .15s ease, background-color .15s ease, transform .2s var(--ease-out); }
+.top-pick-card:active, .tool-item:active, .search-result-item:active { transform: scale(.985); }
+.cat-tab:active, .club-tab:active, .events-tab:active, .tide-day:active, .nav-links a:active, .footer-legal-link:active, .club-social-link:active { transform: scale(.94); }
+.top-pick-card:active, .link-card:active, .search-result-item:active, .events-more:active, .nav-links a:active { background-color: var(--surface-2); }
+.nav-links a:active, .events-more:active, .club-social-link:active { color: var(--ink); }
+.top-pick-card:active, .tool-item:active, .link-card:active, .fresh-item:active, .clubs-more:active, .event-btn:active, .theme-toggle:active, .compass-top.is-on:active,
+.cat-tab:active, .club-tab:active, .events-tab:active, .tide-day:active, .nav-links a:active, .footer-legal-link:active, .search-result-item:active, .events-more:active, .club-social-link:active { transition-duration: .08s; }
+
 @media (forced-colors: active) {
   .tab-ink { display: none; }
   .cat-tab.active, .club-tab.active, .events-tab.active { outline: 2px solid Highlight; color: CanvasText; }
@@ -899,8 +863,6 @@ a:hover > .roll > span, button:hover > .roll > span { transform: translateY(-1.3
   .title-mark, .title-rule { display: none; }
   .event-progress { transition: none; }
   .tool-item:hover { transform: none; }
-  html.has-intro .intro { display: none; }
   .fill::before { transition: none; }
-  .cursor, .compass-top .ct-needle { transition: none; }
-  .cursor { display: none; }
+  .compass-top .ct-needle { transition: none; }
 }

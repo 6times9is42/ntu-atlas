@@ -46,20 +46,25 @@ const intentMap = {
   'ssc': ['One Stop @ SAC'],
 };
 
+// Short keys must be whole words ("it" is not in "credit"); longer ones may start a word ("exam" in "exams")
+// The most specific key goes first, so "study room" beats "room"
+const intentTests = Object.entries(intentMap).sort((a, b) => b[0].length - a[0].length).map(([key, names]) => [new RegExp(`\\b${key}${key.length <= 3 ? 's?\\b' : ''}`), names]);
+
 function searchLinks(query) {
   if (!query.trim()) return [];
-  const q = query.toLowerCase();
+  const q = query.trim().toLowerCase();
   let results = [];
 
   // Intent match on portal links first
-  for (const [key, names] of Object.entries(intentMap)) {
-    if (q.includes(key)) {
+  for (const [test, names] of intentTests) {
+    if (test.test(q)) {
       names.forEach(n => {
         const link = allLinks.find(l => l.name === n);
         if (link && !results.find(r => r.name === link.name)) results.push(link);
       });
     }
   }
+  const intents = results.length;
   // Fuzzy portal link match
   allLinks.forEach(link => {
     if (!results.find(r => r.name === link.name)) {
@@ -77,7 +82,14 @@ function searchLinks(query) {
     }
   });
 
-  return results.slice(0, 8);
+  // Best first: names opening with the query as a whole word, tasks it stands for, names it begins, then the rest
+  const rank = r => {
+    const name = r.name.toLowerCase();
+    if (name.startsWith(q) && !/^[a-z0-9]/.test(name.slice(q.length))) return 0;
+    if (results.indexOf(r) < intents) return 1;
+    return name.startsWith(q) ? 2 : 3;
+  };
+  return results.map(r => [rank(r), r]).sort((a, b) => a[0] - b[0]).map(([, r]) => r).slice(0, 8);
 }
 
 searchInput.addEventListener('input', () => {
@@ -89,7 +101,7 @@ searchInput.addEventListener('input', () => {
     searchResults.classList.remove('active');
     return;
   }
-  searchStatus.textContent = results.length ? `${results.length} ${results.length === 1 ? 'result' : 'results'}. Press the down arrow to reach them.` : 'No matches.';
+  searchStatus.textContent = results.length ? `${results.length} ${results.length === 1 ? 'result' : 'results'}. Press Enter to open the first, or the down arrow to browse.` : 'No matches.';
   if (!results.length) {
     const none = document.createElement('p');
     none.className = 'search-empty';
@@ -119,6 +131,11 @@ searchInput.addEventListener('input', () => {
 
 searchInput.addEventListener('keydown', e => {
   if (e.key === 'Escape') { searchResults.classList.remove('active'); return; }
+  if (e.key === 'Enter' && !e.isComposing) {
+    const top = searchResults.querySelector('.search-result-item');
+    if (top && searchInput.value.trim()) { e.preventDefault(); top.click(); }
+    return;
+  }
   if (e.key === 'ArrowDown') {
     const first = searchResults.querySelector('.search-result-item');
     if (first && searchResults.classList.contains('active')) { e.preventDefault(); first.focus(); }
@@ -142,7 +159,7 @@ document.addEventListener('click', e => {
 
 searchInput.addEventListener('focus', () => {
   // On phones, lift the box under the header so results sit above the keyboard
-  if (matchMedia('(max-width: 760px)').matches) scrollTo({ top: scrollY + searchInput.getBoundingClientRect().top - 72, behavior: 'auto' });
+  if (matchMedia('(max-width: 760px)').matches) scrollTo({ top: scrollY + searchInput.getBoundingClientRect().top - 72, behavior: 'instant' });
   if (searchInput.value.trim()) {
     searchResults.classList.add('active');
   }
@@ -169,15 +186,15 @@ function syncToggleLabel() {
 }
 syncToggleLabel();
 
+let themeFade = 0;
 toggle.addEventListener('click', () => {
   const html = document.documentElement;
   const next = html.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
-  const apply = () => html.setAttribute('data-theme', next);
-  const box = toggle.getBoundingClientRect();
-  html.style.setProperty('--tx', `${box.left + box.width / 2}px`);
-  html.style.setProperty('--ty', `${box.top + box.height / 2}px`);
-  if (document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) document.startViewTransition(apply);
-  else apply();
+  // colours ease across; unlike a view transition this never swallows the next click
+  html.classList.add('theme-fade');
+  html.setAttribute('data-theme', next);
+  clearTimeout(themeFade);
+  themeFade = setTimeout(() => html.classList.remove('theme-fade'), 250);
   try { localStorage.setItem('theme', next); } catch (e) {}
   syncToggleLabel();
 });
@@ -349,6 +366,7 @@ const legalContent = {
     title: 'Privacy Policy',
     body: `<p>NTU Atlas does not collect any personal data. There are no cookies, no analytics, no tracking scripts, and no user accounts.</p>
 <p>The only data stored on your device is a single <code>localStorage</code> entry that remembers your dark or light theme preference. It is stored locally in your browser and never transmitted anywhere.</p>
+<p>The site's typeface loads from Google Fonts, so your browser contacts Google's servers, which can see your IP address.</p>
 <p>External links on this site lead to third-party websites, each governed by their own privacy policies.</p>`
   }
 };
@@ -359,25 +377,28 @@ function getFocusable(container) {
   ));
 }
 
+let modalClosing = 0;
 function openModal(type) {
   const c = legalContent[type];
   if (!c) return;
   legalModalTitle.textContent = c.title;
   legalModalBody.innerHTML = c.body;
+  clearTimeout(modalClosing);
+  legalModal.classList.remove('is-closing');
   legalModal.removeAttribute('hidden');
   legalModal.setAttribute('aria-hidden', 'false');
   document.querySelectorAll('body > *:not(#legalModal)').forEach(el => el.setAttribute('inert', ''));
   document.body.style.overflow = 'hidden';
-  if (window.lenis) window.lenis.stop();
   legalModalTitle.focus();
 }
 
 function closeModal() {
-  legalModal.setAttribute('hidden', '');
+  // the page is usable straight away; the panel leaves the way it came
+  legalModal.classList.add('is-closing');
+  modalClosing = setTimeout(() => { legalModal.setAttribute('hidden', ''); legalModal.classList.remove('is-closing'); }, 200);
   legalModal.setAttribute('aria-hidden', 'true');
   document.querySelectorAll('body > *:not(#legalModal)').forEach(el => el.removeAttribute('inert'));
   document.body.style.overflow = '';
-  if (window.lenis) window.lenis.start();
   if (modalTrigger) { modalTrigger.focus(); modalTrigger = null; }
 }
 
@@ -452,6 +473,9 @@ const placeInk = () => tabLists.forEach(l => moveInk(l, false));
 placeInk();
 if (document.fonts) document.fonts.ready.then(placeInk);
 window.addEventListener('resize', placeInk);
+
+/* iOS only shows :active press states when the page listens for touches */
+document.addEventListener('touchstart', () => {}, { passive: true });
 
 /* ——— "/" FOCUSES SEARCH ——— */
 document.addEventListener('keydown', e => {
@@ -681,12 +705,11 @@ const finePointer = matchMedia('(hover: hover) and (pointer: fine)').matches;
     e.stopPropagation();
     const dx = e.deltaMode === 1 ? e.deltaX * 16 : e.deltaX;
     // follow the swipe 1:1; the trackpad already supplies its own momentum
-    if (window.lenis) window.lenis.scrollTo(window.lenis.targetScroll + dx, { immediate: true, force: true });
-    else scrollBy(0, dx);
+    scrollBy({ top: dx, behavior: 'instant' });
   }, { passive: false });
 })();
 
-/* ——— POINTER: spotlight, magnetic buttons, trailing cursor ——— */
+/* ——— POINTER: spotlight, magnetic buttons ——— */
 (function () {
   if (!finePointer) return;
   document.querySelectorAll('.tool-item, .club-card, .links-grid, .fresh-item').forEach(el => el.classList.add('spot'));
@@ -713,46 +736,6 @@ const finePointer = matchMedia('(hover: hover) and (pointer: fine)').matches;
     host.addEventListener('pointerleave', () => { el.style.translate = ''; });
     el.style.transition += ', translate .5s cubic-bezier(.23,1,.32,1)';
   });
-
-  const cur = document.createElement('div');
-  cur.className = 'cursor';
-  cur.setAttribute('aria-hidden', 'true');
-  cur.innerHTML = '<svg class="cursor-needle" viewBox="0 0 32 32"><polygon class="m-n" points="16,3 20,16 12,16"/><polygon class="m-s" points="16,29 20,16 12,16"/></svg>';
-  const curNeedle = cur.firstChild;
-  const heroEl = document.querySelector('.hero');
-  let heading = 0, lastX = null, lastY = null;
-  document.body.appendChild(cur);
-  let x = innerWidth / 2, y = innerHeight / 2, tx = x, ty = y, moving = false;
-  function loop() {
-    const dx = tx - x, dy = ty - y;
-    x += dx * .2; y += dy * .2;
-    moving = Math.abs(dx) + Math.abs(dy) > .1;
-    // Squash and stretch along the direction of travel, like a drop of ink
-    const stretch = moving && !cur.classList.contains('is-map') && !cur.classList.contains('is-text') ? Math.min(Math.hypot(dx, dy) / 110, .45) : 0;
-    cur.style.transform = stretch > .01
-      ? `translate3d(${x}px,${y}px,0) rotate(${Math.atan2(dy, dx)}rad) scale(${1 + stretch},${1 - stretch * .55})`
-      : `translate3d(${x}px,${y}px,0)`;
-    if (moving) requestAnimationFrame(loop);
-  }
-  document.addEventListener('pointermove', e => {
-    tx = e.clientX; ty = e.clientY;
-    cur.classList.add('is-on');
-    const t = e.target;
-    cur.classList.toggle('is-text', !!(t.closest && t.closest('input')));
-    cur.classList.toggle('is-link', !!(t.closest && t.closest('a, button')) && !cur.classList.contains('is-text'));
-    cur.classList.toggle('is-map', !!(heroEl && heroEl.contains(t)) && !cur.classList.contains('is-text') && !cur.classList.contains('is-link'));
-    if (lastX !== null) {
-      const dx = e.clientX - lastX, dy = e.clientY - lastY;
-      if (dx * dx + dy * dy > 9) {
-        const target = Math.atan2(dx, -dy) * 180 / Math.PI;
-        heading += ((target - heading) % 360 + 540) % 360 - 180;
-        curNeedle.style.transform = `rotate(${heading}deg)`;
-      }
-    }
-    lastX = e.clientX; lastY = e.clientY;
-    if (!moving) { moving = true; requestAnimationFrame(loop); }
-  }, { passive: true });
-  document.addEventListener('pointerleave', () => cur.classList.remove('is-on'));
 })();
 
 /* ——— COMPASS: back to top ——— */
@@ -775,8 +758,7 @@ const finePointer = matchMedia('(hover: hover) and (pointer: fine)').matches;
   window.addEventListener('resize', update);
   update();
   btn.addEventListener('click', () => {
-    if (window.lenis) window.lenis.scrollTo(0, { duration: 1.6 });
-    else window.scrollTo({ top: 0, behavior: reduceMotion ? 'auto' : 'smooth' });
+    window.scrollTo({ top: 0, behavior: reduceMotion ? 'auto' : 'smooth' });
     document.querySelector('.nav-logo').focus({ preventScroll: true });
   });
 })();
@@ -1089,36 +1071,6 @@ const finePointer = matchMedia('(hover: hover) and (pointer: fine)').matches;
 
 /* ——— LIQUID MOTION ——— */
 
-/* Smooth, weighted scrolling. Native scroll stays underneath, so sticky
-   sections, anchors and scroll listeners all keep working. */
-(function () {
-  if (reduceMotion || !window.Lenis) return;
-  const lenis = new Lenis({ lerp: .09, wheelMultiplier: 1 });
-  window.lenis = lenis;
-  function raf(t) { lenis.raf(t); requestAnimationFrame(raf); }
-  requestAnimationFrame(raf);
-  document.addEventListener('click', e => {
-    const a = e.target.closest && e.target.closest('a[href^="#"]');
-    if (!a) return;
-    const id = a.getAttribute('href');
-    const target = id === '#' ? 0 : document.querySelector(id);
-    if (target === null) return;
-    e.preventDefault();
-    lenis.scrollTo(target, { offset: target === 0 ? 0 : -80, duration: 1.4 });
-    if (id !== '#') history.replaceState(null, '', id);
-  });
-})();
-
-/* Retire the intro curtain once it has lifted */
-(function () {
-  const intro = document.querySelector('.intro');
-  if (!intro) return;
-  if (!document.documentElement.classList.contains('has-intro')) { intro.remove(); return; }
-  intro.addEventListener('animationend', e => { if (e.animationName === 'introLift') intro.remove(); });
-  // never let the curtain linger, e.g. if animations are paused in a background tab
-  setTimeout(() => intro.remove(), 2400);
-})();
-
 /* Rolling letters on nav and footer links */
 document.querySelectorAll('.nav-links a, .footer-legal-link').forEach(el => {
   const text = el.textContent.trim();
@@ -1144,14 +1096,13 @@ document.querySelectorAll('.nav-links a, .footer-legal-link').forEach(el => {
   });
 })();
 
-/* One loop reads scroll velocity and lets a few things respond to it:
-   section headings lean, the hero contours stir, and the footer's edge sloshes. */
+/* One loop reads scroll velocity and lets two things respond to it:
+   the hero contours stir, and the footer's edge sloshes. */
 (function () {
   if (reduceMotion) return;
-  const heads = Array.from(document.querySelectorAll('.section-header'));
   const footer = document.querySelector('footer');
   const wave = footer && footer.querySelector('.footer-wave path');
-  let lastY = scrollY, vel = 0, skew = 0;
+  let lastY = scrollY, vel = 0;
   let bulge = 0, bulgeV = 0, footerOn = false;
   if (footer) new IntersectionObserver(([e]) => { footerOn = e.isIntersecting; }, { rootMargin: '200px 0px' }).observe(footer);
   window.__flow = 0;
@@ -1159,13 +1110,6 @@ document.querySelectorAll('.nav-links a, .footer-legal-link').forEach(el => {
     const dy = scrollY - lastY; lastY = scrollY;
     vel += (dy - vel) * .2;
     window.__flow += Math.abs(dy) * .0005;
-
-    const target = Math.max(-5, Math.min(5, vel * .18));
-    if (Math.abs(target - skew) > .01 || Math.abs(skew) > .01) {
-      skew += (target - skew) * .15;
-      const v = Math.abs(skew) < .01 ? '' : `skewY(${skew.toFixed(2)}deg)`;
-      heads.forEach(h => { h.style.transform = v; });
-    }
 
     if (wave && footerOn) {
       // a damped spring chases the scroll speed; a slow swell keeps the surface alive
