@@ -121,7 +121,7 @@ nav.scrolled {
 html[data-theme="dark"] .icon-sun { opacity: 0; transform: rotate(60deg) scale(.6); }
 html[data-theme="dark"] .icon-moon { opacity: 1; transform: none; }
 
-/* Theme change: colours ease across for a moment, and the page stays usable */
+/* Theme change without the pour (reduced motion, older browsers): colours ease across */
 html.theme-fade, html.theme-fade *, html.theme-fade *::before, html.theme-fade *::after {
   transition: background-color .2s ease, color .2s ease, border-color .2s ease, fill .2s ease, stroke .2s ease, opacity .2s ease !important;
 }
@@ -559,6 +559,11 @@ a.event-venue:hover { color: var(--ink); text-decoration-color: currentColor; }
 .title-char { display: inline-block; }
 html.js .title-char { transform: translateY(115%); transition: transform .95s var(--ease-out); transition-delay: calc(var(--c) * 24ms); }
 html.js .is-in .title-char, html.js .section-title.is-in .title-char { transform: none; }
+
+/* Theme change pours out from the toggle */
+::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+::view-transition-new(root) { animation: themePour .75s var(--ease-move); }
+@keyframes themePour { from { clip-path: circle(0 at var(--tx, 100%) var(--ty, 0%)); } to { clip-path: circle(150vmax at var(--tx, 100%) var(--ty, 0%)); } }
 
 /* Nav marker that stretches between sections */
 .nav-links { position: relative; }

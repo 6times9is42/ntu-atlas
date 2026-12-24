@@ -186,17 +186,34 @@ function syncToggleLabel() {
 }
 syncToggleLabel();
 
-let themeFade = 0;
-toggle.addEventListener('click', () => {
+let themeFade = 0, pouring = null;
+function switchTheme() {
   const html = document.documentElement;
   const next = html.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
-  // colours ease across; unlike a view transition this never swallows the next click
+  const apply = () => { html.setAttribute('data-theme', next); syncToggleLabel(); };
+  try { localStorage.setItem('theme', next); } catch (e) {}
+  if (document.startViewTransition && !reduceMotion) {
+    // the new theme pours out from the toggle
+    const box = toggle.getBoundingClientRect();
+    html.style.setProperty('--tx', `${box.left + box.width / 2}px`);
+    html.style.setProperty('--ty', `${box.top + box.height / 2}px`);
+    const pour = pouring = document.startViewTransition(apply);
+    const done = () => { if (pouring === pour) pouring = null; };
+    pour.ready.catch(() => {}); // a quick second click skips this one
+    pour.finished.then(done, done);
+    return;
+  }
   html.classList.add('theme-fade');
-  html.setAttribute('data-theme', next);
+  apply();
   clearTimeout(themeFade);
   themeFade = setTimeout(() => html.classList.remove('theme-fade'), 250);
-  try { localStorage.setItem('theme', next); } catch (e) {}
-  syncToggleLabel();
+}
+toggle.addEventListener('click', switchTheme);
+// while the theme pours, clicks land on the page root instead of the toggle underneath
+document.addEventListener('click', e => {
+  if (!pouring || e.target !== document.documentElement) return;
+  const b = toggle.getBoundingClientRect();
+  if (e.clientX >= b.left && e.clientX <= b.right && e.clientY >= b.top && e.clientY <= b.bottom) switchTheme();
 });
 
 /* ——— NAV SCROLL STATE ——— */
@@ -1161,7 +1178,9 @@ document.querySelectorAll('.nav-links a, .footer-legal-link').forEach(el => {
     let moving = false;
     groups.forEach(g => {
       const r = g.box.getBoundingClientRect();
-      const near = px > r.left - g.reach && px < r.right + g.reach && py > r.top - g.reach && py < r.bottom + g.reach;
+      // the wordmark stays still until its ink has filled: the fill is one clipped background, so moving letters tear it
+      const ready = g.box !== word || word.classList.contains('is-inked');
+      const near = ready && px > r.left - g.reach && px < r.right + g.reach && py > r.top - g.reach && py < r.bottom + g.reach;
       if (!near && g.values.every(v => v === 0)) return;
       const dy = py - (r.top + r.height / 2);
       g.letters.forEach((el, i) => {
@@ -1177,10 +1196,10 @@ document.querySelectorAll('.nav-links a, .footer-legal-link').forEach(el => {
     });
     if (moving) requestAnimationFrame(frame); else running = false;
   }
-  addEventListener('pointermove', e => {
-    px = e.clientX; py = e.clientY;
-    if (!running) { running = true; requestAnimationFrame(frame); }
-  }, { passive: true });
+  const wake = () => { if (!running) { running = true; requestAnimationFrame(frame); } };
+  addEventListener('pointermove', e => { px = e.clientX; py = e.clientY; wake(); }, { passive: true });
+  // a pointer already resting on the wordmark lifts it as soon as the ink is in
+  if (word) word.addEventListener('animationend', e => { if (e.animationName === 'inkFill') wake(); });
 })();
 
 /* Nav marker: its leading edge runs ahead and the tail catches up, so it stretches between sections */
